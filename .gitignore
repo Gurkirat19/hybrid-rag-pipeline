@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+frontend/node_modules/
+# frontend/dist is built by npm/Docker; keep the built copy out of git.
+frontend/dist/
+
+.env
+*.db
+.DS_Store

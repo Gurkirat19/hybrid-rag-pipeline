@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens copied verbatim from nicoburniske/muse-frontend
+   src/index.css [data-theme='dark'] block (its other themes dropped).
+   Applied on :root + [data-theme='dark'] so the app is dark by default
+   with no white flash. */
+@layer base {
+   :root,
+   [data-theme='dark'] {
+      --background: 224 71% 4%;
+      --foreground: 213 31% 91%;
+
+      --muted: 223 47% 11%;
+      --muted-foreground: 215.4 16.3% 56.9%;
+
+      --accent: 216 34% 17%;
+      --accent-foreground: 210 40% 98%;
+
+      --popover: 224 71% 4%;
+      --popover-foreground: 215 20.2% 65.1%;
+
+      --border: 216 34% 17%;
+      --input: 216 34% 17%;
+
+      --card: 224 71% 4%;
+      --card-foreground: 213 31% 91%;
+
+      --primary: 255 92% 76%;
+      --primary-foreground: 213 31% 91%;
+
+      --secondary: 222.2 47.4% 11.2%;
+      --secondary-foreground: 210 40% 98%;
+
+      --destructive: 0 63% 31%;
+      --destructive-foreground: 210 40% 98%;
+
+      --ring: 216 34% 17%;
+      --radius: 0.5rem;
+   }
+
+   * {
+      @apply border-border;
+   }
+   body {
+      @apply bg-background text-foreground;
+      font-feature-settings: 'rlig' 1, 'calt' 1;
+   }
+}

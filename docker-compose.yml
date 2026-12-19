@@ -1,0 +1,24 @@
+services:
+  hybrid-rag:
+    build: .
+    # Localhost only by default; put a reverse proxy + INGEST_API_KEY in
+    # front before exposing this beyond your machine.
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      # All optional — runs fully offline with none set.
+      CHUNK_SIZE: "180"
+      CHUNK_OVERLAP: "40"
+      SEED_SAMPLE_CORPUS: "1"
+      # INGEST_API_KEY: ${INGEST_API_KEY:-}   # set to gate ingest/evaluate
+      # OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    restart: unless-stopped

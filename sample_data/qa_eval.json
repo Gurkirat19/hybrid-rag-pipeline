@@ -1,0 +1,73 @@
+[
+  {
+    "question": "How many days of paid annual leave do employees get?",
+    "expected_title": "Leave Policy",
+    "expected_keywords": [
+      "24 days"
+    ]
+  },
+  {
+    "question": "What is the hotel reimbursement cap in metro cities?",
+    "expected_title": "Expense Reimbursement Policy",
+    "expected_keywords": [
+      "6000"
+    ]
+  },
+  {
+    "question": "When should a SEV1 incident be escalated to the VP of Engineering?",
+    "expected_title": "Incident Response Runbook",
+    "expected_keywords": [
+      "60 minutes"
+    ]
+  },
+  {
+    "question": "On which days are production deployments allowed?",
+    "expected_title": "Deployment Runbook",
+    "expected_keywords": [
+      "Tuesdays",
+      "Thursdays"
+    ]
+  },
+  {
+    "question": "How long is the probation period?",
+    "expected_title": "Employee Onboarding Guide",
+    "expected_keywords": [
+      "6 months"
+    ]
+  },
+  {
+    "question": "Within how many hours must a suspected data breach be reported?",
+    "expected_title": "Information Security Policy",
+    "expected_keywords": [
+      "1 hour"
+    ]
+  },
+  {
+    "question": "How often do performance reviews happen?",
+    "expected_title": "Performance Review Policy",
+    "expected_keywords": [
+      "twice a year"
+    ]
+  },
+  {
+    "question": "What is the home office allowance for remote employees?",
+    "expected_title": "Remote Work Policy",
+    "expected_keywords": [
+      "25000"
+    ]
+  },
+  {
+    "question": "What meal allowance do employees get on business travel?",
+    "expected_title": "Expense Reimbursement Policy",
+    "expected_keywords": [
+      "1200"
+    ]
+  },
+  {
+    "question": "What error rate triggers an immediate rollback after deployment?",
+    "expected_title": "Deployment Runbook",
+    "expected_keywords": [
+      "2 percent"
+    ]
+  }
+]
