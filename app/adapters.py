@@ -49,21 +49,39 @@ def build_prompt(question: str, results: list[dict]) -> tuple[str, str]:
 
 
 def llm_answer(question: str, results: list[dict]) -> str | None:
-    """Grounded generation via OpenAI or Anthropic if a key is configured.
+    """Grounded generation via the first configured provider that succeeds.
 
-    Returns None (→ extractive fallback) when no key is set or the call
-    fails. Failures are silent by design: provider errors can contain
-    request details, so nothing from them is surfaced to callers.
+    Provider order: Gemini (primary) → Groq (fallback) → OpenAI →
+    Anthropic. Returns None (→ extractive fallback) when no key is set
+    or every configured provider fails. Failures are silent by design:
+    provider errors can contain request details, so nothing from them
+    (and never a key) is surfaced to callers or logged.
     """
+    answer, _provider = llm_answer_with_provider(question, results)
+    return answer
+
+
+def llm_answer_with_provider(
+        question: str, results: list[dict]) -> tuple[str | None, str | None]:
+    """Like llm_answer, plus the provider name that produced the answer
+    ("gemini" / "groq" / "openai" / "anthropic"), for mode labelling."""
     system, user = build_prompt(question, results)
-    try:
-        if os.environ.get("OPENAI_API_KEY"):
-            return _openai(system, user)
-        if os.environ.get("ANTHROPIC_API_KEY"):
-            return _anthropic(system, user)
-    except Exception:
-        return None
-    return None
+    providers = (
+        ("gemini", "GEMINI_API_KEY", _gemini),
+        ("groq", "GROQ_API_KEY", _groq),
+        ("openai", "OPENAI_API_KEY", _openai),
+        ("anthropic", "ANTHROPIC_API_KEY", _anthropic),
+    )
+    for name, env_key, call in providers:
+        if not os.environ.get(env_key):
+            continue
+        try:
+            answer = call(system, user)
+        except Exception:
+            continue  # sanitised: try the next provider, surface nothing
+        if answer and answer.strip():
+            return answer, name
+    return None, None
 
 
 def _post(url: str, payload: dict, headers: dict) -> dict:
@@ -87,15 +105,53 @@ def _model(env: str, default: str) -> str:
     return name if _MODEL_RE.match(name) else default
 
 
-def _openai(system: str, user: str) -> str:
+# Gemini model names go in the URL path, so they get a stricter shape
+# than body-only model names: no "/" or ":" that could alter the path.
+_GEMINI_MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
+
+def _gemini(system: str, user: str) -> str:
+    """Primary provider: Gemini generateContent (key in header, not URL)."""
+    model = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
+    if not _GEMINI_MODEL_RE.match(model):
+        model = "gemini-2.0-flash"
     data = _post(
-        "https://api.openai.com/v1/chat/completions",
-        {"model": _model("OPENAI_MODEL", "gpt-4o-mini"),
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent",
+        {"systemInstruction": {"parts": [{"text": system}]},
+         "contents": [{"role": "user", "parts": [{"text": user}]}],
+         "generationConfig": {"temperature": 0, "maxOutputTokens": 1024}},
+        {"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+    parts = data["candidates"][0]["content"]["parts"]
+    return "".join(p.get("text", "") for p in parts).strip()[:8000]
+
+
+def _chat_completions(url: str, model: str, api_key: str,
+                      system: str, user: str) -> str:
+    """OpenAI-compatible chat completions (Groq, OpenAI)."""
+    data = _post(
+        url,
+        {"model": model,
          "messages": [{"role": "system", "content": system},
                       {"role": "user", "content": user}],
          "temperature": 0},
-        {"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"})
+        {"Authorization": f"Bearer {api_key}"})
     return data["choices"][0]["message"]["content"].strip()[:8000]
+
+
+def _groq(system: str, user: str) -> str:
+    """Fallback provider: Groq's OpenAI-compatible endpoint."""
+    return _chat_completions(
+        "https://api.groq.com/openai/v1/chat/completions",
+        _model("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        os.environ["GROQ_API_KEY"], system, user)
+
+
+def _openai(system: str, user: str) -> str:
+    return _chat_completions(
+        "https://api.openai.com/v1/chat/completions",
+        _model("OPENAI_MODEL", "gpt-4o-mini"),
+        os.environ["OPENAI_API_KEY"], system, user)
 
 
 def _anthropic(system: str, user: str) -> str:

@@ -8,9 +8,11 @@ that actually supports it.
 
 **Runs end-to-end with no API key and no model download.** The default dense
 embedder, BM25 index, reranker and answer generator are all implemented
-locally. OpenAI/Claude generation, sentence-transformers embeddings,
-ChromaDB/Qdrant storage and Cohere reranking are optional adapters
-(`app/adapters.py`), env-gated and lazy-imported.
+locally. Grounded LLM generation is **Gemini-first** (`GEMINI_API_KEY`,
+primary) with **Groq fallback** (`GROQ_API_KEY`), then OpenAI/Claude if
+configured; sentence-transformers embeddings, ChromaDB/Qdrant storage
+and Cohere reranking are optional adapters (`app/adapters.py`),
+env-gated and lazy-imported. With no key at all, answers stay extractive.
 
 ## Architecture
 
@@ -77,9 +79,14 @@ By default the answer is **extractive**: the best supporting sentences are
 lifted verbatim from the top chunks (ranked by IDF-weighted query coverage),
 each followed by its `[chunk_id]` citation. It cannot invent wording, and
 when nothing supports an answer it says so instead of guessing. With
-`OPENAI_API_KEY` or `ANTHROPIC_API_KEY` set and `"mode": "llm"`, generation
-is delegated to GPT-4o-mini / Claude Sonnet with a cite-every-sentence
-prompt — and the same verifier checks the result.
+`"mode": "llm"` (which the frontend requests), generation goes to
+**Gemini** (`gemini-2.0-flash` by default) first, falls back to **Groq**
+(`llama-3.3-70b-versatile`), then OpenAI / Anthropic if those keys are
+set, and finally back to the extractive answer if no provider is
+configured or every configured provider fails. The response `mode`
+labels what actually answered (e.g. `"llm (gemini)"`, `"llm (groq)"`),
+the prompt demands a citation per sentence, retrieved excerpts are
+fenced as untrusted data, and the same verifier checks the result.
 
 The verifier splits the answer into claim sentences and requires each one to
 cite a chunk whose content words support it (≥ 0.35 overlap, or verbatim
@@ -99,7 +106,7 @@ never silently passed.
 | Recall@4 | **1.00** (10/10, expected doc ranked #1 every time) |
 | MRR | **1.00** |
 | Citation support | **1.00** (28/28 claim sentences supported, 0 unsupported) |
-| Tests | **44 passed** (`pytest -q`, incl. 21 security regressions + frontend-serving test) |
+| Tests | **54 passed** (`pytest -q`, incl. 21 security regressions, 10 LLM-adapter tests with mocked provider HTTP, + frontend-serving test) |
 
 Small, clean sample corpus — treat these as a correctness smoke test of the
 pipeline, not a benchmark claim. The eval harness is the reusable part:
@@ -130,6 +137,29 @@ built frontend (`frontend/dist`) at `/` with same-origin assets; opened
 without a backend, the same pipeline runs as a JS simulation over the same
 corpus, and it switches to the live API when served. For UI development:
 `cd frontend && npm run dev` (Vite proxies API calls to :8000).
+
+## Deployment (Render)
+
+`render.yaml` is a Render Blueprint for one free Docker web service
+(`hybrid-rag-pipeline`, Singapore region, health check `/health`,
+auto-deploy on push). The Dockerfile honours Render's injected `$PORT`
+(default 8000 locally) and runs as a non-root user.
+
+1. Render dashboard → New → Blueprint → select this repo.
+2. When prompted, set **`GEMINI_API_KEY`** (primary LLM) and
+   **`GROQ_API_KEY`** (fallback). They are `sync: false` in
+   `render.yaml`, so they are entered in the dashboard only and never
+   committed. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `COHERE_API_KEY`
+   and `INGEST_API_KEY` are optional prompts — set `INGEST_API_KEY` to
+   gate ingest/`POST /evaluate` on the public URL.
+3. Deploy, then check `https://<service>.onrender.com/health`.
+
+Model defaults are `GEMINI_MODEL=gemini-2.0-flash` and
+`GROQ_MODEL=llama-3.3-70b-versatile` (set in `render.yaml`, overridable
+in the dashboard). If neither key is set the service still runs, with
+extractive cited answers. Note the free tier sleeps when idle, so the
+first request after a pause is slow, and the in-memory corpus reseeds
+from `sample_data/` on every restart.
 
 ## Frontend (built from the muse-frontend template)
 
@@ -171,7 +201,7 @@ template** rather than a hand-rolled layout:
 | `POST /ingest` | Ingest `{title, content, source?, metadata?}` → chunks with metadata |
 | `POST /ingest/file` | Upload `.txt` / `.md`, or `.pdf` text via pypdf |
 | `GET /documents` | Indexed documents with sections and chunk counts |
-| `POST /query` | `{question, top_k?, mode?: "extractive"\|"llm"}` → answer, citations, verification, dense/BM25/hybrid rankings with scores |
+| `POST /query` | `{question, top_k?, mode?: "extractive"\|"llm"}` → answer, `mode` label (`llm (gemini)` / `llm (groq)` / extractive fallback), citations, verification, dense/BM25/hybrid rankings with scores |
 | `GET /evaluate` | Recall@k / MRR / citation support on the sample QA set |
 | `POST /evaluate` | Same, with your own `qa_items` |
 
@@ -198,9 +228,11 @@ Example answer from `/query`:
 ## Tests & evaluation
 
 ```bash
-pytest -q            # 44 tests: chunking, BM25, dense, RRF, rerank,
+pytest -q            # 54 tests: chunking, BM25, dense, RRF, rerank,
                      # citation verification, end-to-end query, eval, API,
-                     # + security regressions (tests/test_security.py)
+                     # security regressions (tests/test_security.py),
+                     # + LLM adapters (tests/test_adapters.py, mocked HTTP:
+                     #   Gemini/Groq shape+auth, precedence, fallback)
 python evaluate.py   # recall@4 / MRR / citation support, per-question ranks
 ```
 
@@ -208,9 +240,11 @@ python evaluate.py   # recall@4 / MRR / citation support, per-question ranks
 
 All optional. `CHUNK_SIZE`, `CHUNK_OVERLAP`, `SEED_SAMPLE_CORPUS`,
 `SAMPLE_DATA_DIR`, `INGEST_API_KEY`, `CORS_ORIGINS`, and the
-`MAX_*` size/count caps (see `.env.example`); `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` (+ model names) for
-LLM generation; `COHERE_API_KEY` for Cohere rerank; `QDRANT_URL` for the
-Qdrant adapter.
+`MAX_*` size/count caps (see `.env.example`); `GEMINI_API_KEY` (primary)
+and `GROQ_API_KEY` (fallback), then optional `OPENAI_API_KEY` /
+`ANTHROPIC_API_KEY` (+ model names) for LLM generation; `COHERE_API_KEY`
+for Cohere rerank; `QDRANT_URL` for the Qdrant adapter. On Render these
+come from `render.yaml` (`sync: false` dashboard prompts).
 
 
 ## Security / threat model
@@ -262,13 +296,14 @@ that is what `INGEST_API_KEY` + a reverse proxy are for.
   Fusion, and a joint-feature reranker with per-chunk score breakdowns.
 - Implemented grounded answering with citation verification — every claim
   sentence must cite a supporting chunk or is flagged unsupported; extractive
-  cited answers by default (no API key), optional OpenAI/Claude generation
-  behind the same verifier.
+  cited answers with no API key, Gemini-primary / Groq-fallback generation
+  (then OpenAI/Claude) behind the same verifier.
 - Added an evaluation harness (recall@k, MRR, citation support rate):
   recall@4 = 1.00 and MRR = 1.00 on a 10-question QA set over 8 seeded docs /
-  24 chunks, 28/28 claim sentences citation-supported; 44 pytest tests
-  covering chunking, BM25, RRF, reranking, verification, the API and
-  security regressions (upload abuse, XSS, prompt injection, caps).
+  24 chunks, 28/28 claim sentences citation-supported; 54 pytest tests
+  covering chunking, BM25, RRF, reranking, verification, the API,
+  security regressions (upload abuse, XSS, prompt injection, caps) and
+  mocked Gemini/Groq adapter precedence/fallback.
 - Shipped a dark React + TypeScript frontend (built from the
   nicoburniske/muse-frontend template's Radix/shadcn-style components)
   visualising dense vs BM25 vs hybrid rankings with scores and highlighted

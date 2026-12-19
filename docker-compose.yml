@@ -11,6 +11,8 @@ services:
       CHUNK_OVERLAP: "40"
       SEED_SAMPLE_CORPUS: "1"
       # INGEST_API_KEY: ${INGEST_API_KEY:-}   # set to gate ingest/evaluate
+      # GEMINI_API_KEY: ${GEMINI_API_KEY:-}   # primary LLM provider
+      # GROQ_API_KEY: ${GROQ_API_KEY:-}       # fallback LLM provider
       # OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     read_only: true

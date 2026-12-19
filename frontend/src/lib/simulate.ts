@@ -17,6 +17,7 @@ export interface Hit {
 export interface QueryResult {
    question: string
    answer: string
+   mode?: string
    results: Hit[]
    dense_ranking: Hit[]
    bm25_ranking: Hit[]
@@ -194,7 +195,7 @@ export function simulate(question: string, topK = 4): QueryResult {
       ? picked.join(' ')
       : 'I could not find supporting information in the ingested documents to answer that question.'
    return {
-      question, answer, results,
+      question, answer, mode: 'extractive (standalone simulation)', results,
       dense_ranking: dense.slice(0, topK).map(([i]) => desc(i)),
       bm25_ranking: bm.slice(0, topK).map(([i]) => desc(i)),
       hybrid_ranking: hybrid.slice(0, topK).map(([i]) => desc(i)),

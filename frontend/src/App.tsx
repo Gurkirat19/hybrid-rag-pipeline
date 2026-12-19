@@ -227,7 +227,10 @@ export default function App() {
             const r = await fetch('/query', {
                method: 'POST',
                headers: { 'Content-Type': 'application/json' },
-               body: JSON.stringify({ question: q, top_k: 4 }),
+               // LLM mode: Gemini primary, Groq fallback (then OpenAI /
+            // Anthropic if configured); the API falls back to extractive
+            // cited answers when no provider key is set or all fail.
+            body: JSON.stringify({ question: q, top_k: 4, mode: 'llm' }),
             })
             if (r.ok) {
                setResult(await r.json())
@@ -456,6 +459,9 @@ export default function App() {
                            <Badge variant='outline'>
                               {apiLive ? 'FastAPI backend' : 'JS simulation (same corpus)'}
                            </Badge>
+                           {result.mode && (
+                              <Badge variant='outline'>Answer mode: {result.mode}</Badge>
+                           )}
                         </div>
                      </CardContent>
                   </Card>
@@ -651,7 +657,8 @@ export default function App() {
             <footer className='mt-10 border-t pt-4 text-xs leading-relaxed text-muted-foreground'>
                FastAPI backend · <code>POST /query</code> <code>POST /ingest</code>{' '}
                <code>GET /documents</code> <code>GET /evaluate</code> <code>GET /health</code> ·
-               Extractive cited answers by default (no API key); OpenAI / Claude generation,
+               Grounded LLM answers via Gemini (primary) with Groq fallback — then OpenAI /
+               Claude if configured — or extractive cited answers with no API key;
                sentence-transformers, ChromaDB / Qdrant and Cohere rerank are optional adapters —
                see README. UI built from the nicoburniske/muse-frontend template components
                (GPL-3.0, see frontend/LICENSE.muse-frontend).

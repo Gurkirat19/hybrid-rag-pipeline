@@ -10,7 +10,8 @@ Pipeline per query:
 
 Answer generation is extractive by default (sentences lifted verbatim from
 retrieved chunks, each with a citation) so it works with no API key and
-cannot hallucinate wording. If OPENAI_API_KEY / ANTHROPIC_API_KEY is set
+cannot hallucinate wording. If a provider key is set (GEMINI_API_KEY
+primary, GROQ_API_KEY fallback, then OPENAI_API_KEY / ANTHROPIC_API_KEY)
 and ``mode="llm"`` is requested, ``app/adapters.py`` generates instead —
 and the same citation verifier still checks the result.
 """
@@ -196,10 +197,10 @@ class DocumentStore:
     def _answer(self, question: str, results: list[dict], mode: str,
                 idf: dict | None = None) -> tuple[str, str]:
         if mode == "llm":
-            from .adapters import llm_answer  # lazy; env-gated
-            generated = llm_answer(question, results)
+            from .adapters import llm_answer_with_provider  # lazy; env-gated
+            generated, provider = llm_answer_with_provider(question, results)
             if generated:
-                return generated, "llm"
+                return generated, f"llm ({provider})"
             mode = "extractive (llm unavailable, fell back)"
         q_terms = set(tokenize(question))
         idf = idf if idf is not None else dict(self._embedder.idf)
