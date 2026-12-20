@@ -1,5 +1,9 @@
 # Hybrid RAG Pipeline with Hybrid Search
 
+**🚀 Live Demo:** [https://hybrid-rag-pipeline-0x25.onrender.com](https://hybrid-rag-pipeline-0x25.onrender.com) · 54 tests passing
+>
+> Free-tier hosting: first load may take ~30–60s to wake. Runs in mock/local mode until the owner adds Gemini/Groq API keys in Render.
+
 Production-style RAG over a company's internal docs — policies and runbooks —
 with **grounded answers and verified citations**. Dense retrieval and BM25 run
 side by side, Reciprocal Rank Fusion merges their rankings, a reranker
